@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Lexos Bot</title>
+    <style>
+      :root {
+        color-scheme: light;
+        font-family: "Segoe UI", sans-serif;
+        background: #f4f1ea;
+        color: #1d1a16;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+      }
+      main {
+        max-width: 40rem;
+        margin: 0 auto;
+        padding: 2rem 1.25rem 3rem;
+      }
+      h1 {
+        margin-bottom: 0.25rem;
+        font-size: 1.8rem;
+      }
+      h2 {
+        margin: 0 0 0.4rem;
+        font-size: 1.15rem;
+      }
+      p {
+        line-height: 1.45;
+      }
+      .muted {
+        color: #5c564e;
+      }
+      section {
+        background: #fffdf8;
+        border: 1px solid #e4dccf;
+        border-radius: 12px;
+        padding: 1rem 1.1rem;
+        margin-top: 1rem;
+      }
+      label {
+        display: block;
+        font-weight: 600;
+        margin-bottom: 0.35rem;
+      }
+      input {
+        width: 100%;
+        box-sizing: border-box;
+        padding: 0.55rem 0.65rem;
+        border: 1px solid #cbbfae;
+        border-radius: 8px;
+        font: inherit;
+      }
+      button {
+        margin-top: 0.8rem;
+        background: #1f6b4a;
+        color: white;
+        border: 0;
+        border-radius: 8px;
+        padding: 0.6rem 0.9rem;
+        font: inherit;
+        cursor: pointer;
+      }
+      button:disabled {
+        opacity: 0.6;
+        cursor: wait;
+      }
+      .status {
+        font-size: 1.05rem;
+        font-weight: 650;
+      }
+      .error {
+        color: #8d2a2a;
+      }
+      .badge {
+        display: inline-block;
+        padding: 0.15rem 0.6rem;
+        border-radius: 999px;
+        font-size: 0.85rem;
+        font-weight: 650;
+        background: #e8e2d6;
+        color: #5c564e;
+      }
+      .badge.ok {
+        background: #d8efe2;
+        color: #17553a;
+      }
+      .badge.wait {
+        background: #fbe9c6;
+        color: #7a5410;
+      }
+      #qr {
+        display: block;
+        width: 260px;
+        height: 260px;
+        margin-top: 0.75rem;
+        padding: 12px;
+        box-sizing: border-box;
+        background: white;
+        border: 1px solid #e4dccf;
+        border-radius: 8px;
+        image-rendering: pixelated;
+      }
+      .code {
+        display: inline-block;
+        margin: 0.4rem 0;
+        padding: 0.5rem 0.9rem;
+        font-family: Consolas, monospace;
+        font-size: 1.6rem;
+        letter-spacing: 0.15em;
+        background: #fff;
+        border: 1px dashed #1f6b4a;
+        border-radius: 8px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Lexos Bot</h1>
+      <p class="muted">Away replies for private chats, and a summary on your phone whenever a group uses @all.</p>
+
+      <section>
+        <label for="api-key">API key</label>
+        <input id="api-key" type="password" autocomplete="off" placeholder="Same value as API_KEY in .env" />
+        <p id="error" class="error" hidden></p>
+      </section>
+
+      <section>
+        <p id="presence" class="status">Enter the API key to load status.</p>
+        <p id="hours" class="muted"></p>
+        <button id="toggle" type="button" disabled>Mark away</button>
+      </section>
+
+      <section id="link-card" hidden>
+        <h2>WhatsApp connection <span id="wa-badge" class="badge">...</span></h2>
+        <p id="wa-text" class="muted"></p>
+
+        <div id="qr-block" hidden>
+          <img id="qr" alt="WhatsApp login QR code" />
+          <p class="muted" id="qr-note">
+            In WhatsApp go to Linked devices, then Link a device, and scan this code. It refreshes by itself every
+            few seconds.
+          </p>
+        </div>
+
+        <div id="pairing-block" hidden>
+          <p class="muted" id="pairing-intro"></p>
+          <div id="pairing-code" class="code"></div>
+          <p class="muted">
+            In WhatsApp go to Linked devices, then Link a device, then "Link with phone number instead", and type
+            this code. Only the newest code works.
+          </p>
+        </div>
+
+        <p id="qr-error" class="error" hidden></p>
+      </section>
+    </main>
+    <script>
+      const $ = (selector) => document.querySelector(selector)
+      const keyInput = $('#api-key')
+      const errorEl = $('#error')
+      const presenceEl = $('#presence')
+      const hoursEl = $('#hours')
+      const toggle = $('#toggle')
+      const linkCard = $('#link-card')
+      const waBadge = $('#wa-badge')
+      const waText = $('#wa-text')
+      const qrBlock = $('#qr-block')
+      const qr = $('#qr')
+      const pairingBlock = $('#pairing-block')
+      const pairingIntro = $('#pairing-intro')
+      const pairingCode = $('#pairing-code')
+      const qrError = $('#qr-error')
+
+      let latest = null
+      let lastDataUrl = null
+      let busy = false
+
+      keyInput.value = sessionStorage.getItem('lexos_api_key') || ''
+      keyInput.addEventListener('input', () => {
+        sessionStorage.setItem('lexos_api_key', keyInput.value.trim())
+        refresh()
+      })
+
+      async function api(path, options) {
+        const response = await fetch(path, {
+          cache: 'no-store',
+          ...options,
+          headers: {
+            'content-type': 'application/json',
+            'x-api-key': keyInput.value.trim(),
+          },
+        })
+        if (response.status === 204) return null
+        const body = await response.json().catch(() => ({}))
+        if (response.status === 401 || response.status === 403) throw new Error('Wrong API key')
+        if (!response.ok) throw new Error(body.error || `Request failed (${response.status}) for ${path}`)
+        return body
+      }
+
+      function showError(message) {
+        errorEl.hidden = !message
+        errorEl.textContent = message || ''
+      }
+
+      function showQrError(message) {
+        qrError.hidden = !message
+        qrError.textContent = message || ''
+      }
+
+      function renderLink(status) {
+        const connected = status.whatsapp === 'connected'
+        linkCard.hidden = false
+
+        if (connected) {
+          waBadge.textContent = 'Linked'
+          waBadge.className = 'badge ok'
+          waText.textContent = 'WhatsApp is linked. Nothing to scan.'
+          qrBlock.hidden = true
+          pairingBlock.hidden = true
+          lastDataUrl = null
+          qr.removeAttribute('src')
+          showQrError('')
+          return
+        }
+
+        const waiting = status.whatsapp === 'waiting-for-qr'
+        waBadge.textContent = waiting ? 'Waiting to link' : 'Disconnected'
+        waBadge.className = waiting ? 'badge wait' : 'badge'
+        waText.textContent = waiting
+          ? 'Link this bot to the business WhatsApp account using the QR code or the pairing code below.'
+          : 'WhatsApp is disconnected. The bot is trying to reconnect. If this stays for more than a minute, check the server logs.'
+
+        if (status.pairingCode) {
+          pairingIntro.textContent = status.ownerPhone
+            ? `Pairing code requested for ${status.ownerPhone}:`
+            : 'Pairing code requested:'
+          pairingCode.textContent = status.pairingCode
+          pairingBlock.hidden = false
+        } else {
+          pairingBlock.hidden = true
+        }
+      }
+
+      async function loadQr(status) {
+        if (!status.hasQr) {
+          qrBlock.hidden = true
+          lastDataUrl = null
+          qr.removeAttribute('src')
+          if (status.whatsapp === 'waiting-for-qr' && !status.pairingCode) {
+            showQrError('')
+            waText.textContent = 'Waiting for the server to generate a QR code...'
+          }
+          return
+        }
+        try {
+          const image = await api('/api/qr')
+          showQrError('')
+          if (image && image.dataUrl) {
+            if (image.dataUrl !== lastDataUrl) {
+              lastDataUrl = image.dataUrl
+              qr.src = image.dataUrl
+            }
+            qrBlock.hidden = false
+          } else {
+            qrBlock.hidden = true
+            showQrError('The server did not return a QR image (expected { dataUrl }).')
+          }
+        } catch (error) {
+          qrBlock.hidden = true
+          showQrError(`Could not load the QR code: ${error.message}`)
+        }
+      }
+
+      async function refresh() {
+        if (busy) return
+        if (!keyInput.value.trim()) return
+        busy = true
+        try {
+          const status = await api('/api/status')
+          latest = status
+          showError('')
+          presenceEl.textContent = status.available
+            ? 'You are available. Private chats will not get an automatic reply.'
+            : `You are unavailable. ${status.reason}`
+          hoursEl.textContent = `Hours: ${status.businessHours.open}–${status.businessHours.close} (${status.businessHours.timezone}), ${status.businessHours.days.join(', ')}. Away mode is ${status.away ? 'on' : 'off'}.`
+          toggle.disabled = false
+          toggle.textContent = status.away ? 'Turn away mode off' : 'Turn away mode on'
+
+          renderLink(status)
+          await loadQr(status)
+        } catch (error) {
+          showError(error.message)
+          toggle.disabled = true
+        } finally {
+          busy = false
+        }
+      }
+
+      toggle.addEventListener('click', async () => {
+        if (!latest) return
+        toggle.disabled = true
+        try {
+          await api('/api/away', {
+            method: 'POST',
+            body: JSON.stringify({ away: !latest.away }),
+          })
+          await refresh()
+        } catch (error) {
+          showError(error.message)
+          toggle.disabled = false
+        }
+      })
+
+      function loop() {
+        const delay = latest && latest.whatsapp === 'waiting-for-qr' ? 2500 : 4000
+        setTimeout(async () => {
+          await refresh()
+          loop()
+        }, delay)
+      }
+
+      refresh()
+      loop()
+    </script>
+  </body>
+</html>
