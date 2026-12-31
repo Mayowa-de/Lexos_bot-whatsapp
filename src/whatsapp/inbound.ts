@@ -14,6 +14,7 @@ import { handleMeetingCommands } from './meetingCommands.js'
 import { continueMeetingFlow } from './meetingFlow.js'
 import { handleBibleCommand } from './bibleReply.js'
 import { sendReply } from './reply.js'
+import { rememberSent } from './sentStore.js'
 import { handleRoastCommand } from './roastCommand.js'
 import { handleWordCommand } from './wordCommands.js'
 import { sendAwayReply } from './autoReply.js'
@@ -34,6 +35,7 @@ export async function handleIncomingMessages(
   const live = event.type === 'notify'
 
   for (const message of event.messages) {
+    rememberSent(message) // only keeps the bot's own messages
     try {
       await handleMessage(sock, message, live)
     } catch (error) {

@@ -251,6 +251,13 @@ If someone writes to you in a private chat and you do not answer within `REPLY_D
 - The timer is kept in MongoDB, so restarts do not lose it. A reply that became due more than 12 hours ago (the bot was off) is dropped, and nobody gets two away messages inside the normal cooldown.
 - Group chats are never auto-replied to. `REPLY_DELAY_HOURS=0` turns the feature off.
 
+## "Waiting for this message"
+
+When a member's phone shows "Waiting for this message" under a bot reply, that phone could not decrypt it and asked WhatsApp to send it again. The bot now remembers its recent messages (`src/whatsapp/sentStore.ts`) so it can answer that request. If it keeps happening:
+
+- Make sure only ONE copy of the bot uses the session (stop the local one while Railway runs). Two copies corrupt the encryption keys.
+- After a lot of pairing loops the saved keys can be damaged. Unlink the bot in WhatsApp (Linked devices), clear the bot's auth data in MongoDB, redeploy and pair once, fresh.
+
 ## Behavior worth knowing
 
 - Automatic replies go to **private chats only**. Group messages do not get the away text.

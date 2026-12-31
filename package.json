@@ -10,7 +10,7 @@
     "dev": "tsx watch src/index.ts",
     "build": "tsc",
     "start": "node dist/index.js",
-    "test": "tsx --test src/domain/availability.test.ts src/domain/mentions.test.ts src/domain/messageText.test.ts src/domain/bibleCommand.test.ts src/domain/meeting.test.ts src/domain/reading.test.ts src/domain/meetingDraft.test.ts src/domain/intents.test.ts src/domain/watchdog.test.ts src/services/meeting.service.test.ts src/services/reading.service.test.ts src/whatsapp/features.test.ts src/whatsapp/authState.test.ts src/whatsapp/mentionNotify.test.ts src/whatsapp/inbound.test.ts"
+    "test": "tsx --test src/domain/availability.test.ts src/domain/mentions.test.ts src/domain/messageText.test.ts src/domain/bibleCommand.test.ts src/domain/meeting.test.ts src/domain/reading.test.ts src/domain/meetingDraft.test.ts src/domain/intents.test.ts src/domain/watchdog.test.ts src/services/meeting.service.test.ts src/services/reading.service.test.ts src/whatsapp/features.test.ts src/whatsapp/authState.test.ts src/whatsapp/mentionNotify.test.ts src/whatsapp/inbound.test.ts src/whatsapp/sentStore.test.ts"
   },
   "dependencies": {
     "@whiskeysockets/baileys": "^6.7.19",

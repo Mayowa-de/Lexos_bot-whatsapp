@@ -14,6 +14,7 @@ import { shouldRestartProcess } from '../domain/watchdog.js'
 import { startDelayedReplies, stopDelayedReplies } from '../services/delayedReply.service.js'
 import { startQuizScheduler, stopQuizScheduler } from '../services/reading.service.js'
 import { startWordScheduler, stopWordScheduler } from '../services/word.service.js'
+import { createRetryCache, getSentMessage } from './sentStore.js'
 import { clearUnfinishedPairing, loadAuthState, type BotAuthState } from './authState.js'
 import { handleIncomingMessages } from './inbound.js'
 
@@ -31,6 +32,7 @@ let reconnectAttempts = 0
 let replacedCount = 0
 let stopped = false
 let currentAuth: BotAuthState | null = null
+const retryCache = createRetryCache()
 let disconnectedSince: number | null = null
 let gaveUp = false
 let watchdogTimer: NodeJS.Timeout | null = null
@@ -165,6 +167,10 @@ export async function startWhatsApp(): Promise<void> {
     keepAliveIntervalMs: 25_000,
     generateHighQualityLinkPreview: false,
     syncFullHistory: false,
+    // Lets WhatsApp ask for a message again when a phone could not decrypt it. Without this,
+    // those phones show "Waiting for this message" forever.
+    getMessage: getSentMessage,
+    msgRetryCounterCache: retryCache,
   })
 
   if (current !== generation) {
